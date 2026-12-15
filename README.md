@@ -4,9 +4,11 @@ Frontend en React + Vite para la comunidad de la clase: registro de estudiantes 
 
 ## Funcionalidades
 
-- **Inicio** (`/`): página de bienvenida.
-- **Mis compañeros** (`/#/mis-companeros`): lista los usuarios registrados (`GET /users`) con buscador por nombre, email o RUT.
-- **Registrarme** (`/#/registrarme`): formulario de registro (`POST /auth/register`); al registrarse guarda `token` y `user` en `localStorage`.
+- **Inicio** (`/#/`): muro de publicaciones.
+- **Mi perfil y compañeros** (`/#/perfil`): datos personales, cambio de contraseña, buscador, Siguiendo y Seguidores.
+- **Red social**: seguir y dejar de seguir usuarios desde la vista de perfil, con actualización dinámica.
+- **Notificaciones**: campana con conteo y lectura individual o masiva.
+- **Sesión**: autenticación JWT con token almacenado en `localStorage`.
 
 ## Instalación
 

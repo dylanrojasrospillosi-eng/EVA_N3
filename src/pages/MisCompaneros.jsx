@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   buscarUsuarios,
+  cambiarPassword,
   dejarDeSeguirUsuario,
   obtenerAmigos,
+  obtenerPerfil,
+  obtenerSeguidores,
   seguirUsuario,
+  actualizarPerfil,
 } from '../services/usuario'
 
 const AVATAR_GRADIENTS = [
@@ -233,6 +237,21 @@ function ModalDejarDeSeguir({ usuario, enviando, alCancelar, alConfirmar }) {
 
 function MisCompaneros({ alExpirarSesion }) {
   const [amigos, setAmigos] = useState([])
+  const [seguidores, setSeguidores] = useState([])
+  const [perfil, setPerfil] = useState(null)
+  const [cargandoPerfil, setCargandoPerfil] = useState(true)
+  const [guardandoPerfil, setGuardandoPerfil] = useState(false)
+  const [perfilFeedback, setPerfilFeedback] = useState('')
+  const [passwordFeedback, setPasswordFeedback] = useState('')
+  const [cambiandoPassword, setCambiandoPassword] = useState(false)
+  const [passwordActual, setPasswordActual] = useState('')
+  const [passwordNueva, setPasswordNueva] = useState('')
+  const [passwordConfirmacion, setPasswordConfirmacion] = useState('')
+  const [datosPerfil, setDatosPerfil] = useState({
+    name: '',
+    lastName: '',
+    rut: '',
+  })
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState(null)
   const [busqueda, setBusqueda] = useState('')
@@ -262,6 +281,31 @@ function MisCompaneros({ alExpirarSesion }) {
         setError(e.message)
       })
       .finally(() => setCargando(false))
+
+    obtenerPerfil()
+      .then((usuario) => {
+        setPerfil(usuario)
+        setDatosPerfil({
+          name: usuario.name || '',
+          lastName: usuario.lastName || '',
+          rut: usuario.rut || '',
+        })
+        localStorage.setItem('user', JSON.stringify(usuario))
+      })
+      .catch((e) => {
+        if (e.status === 401) {
+          alExpirarSesion?.()
+          return
+        }
+        setPerfilFeedback(e.message)
+      })
+      .finally(() => setCargandoPerfil(false))
+
+    obtenerSeguidores()
+      .then(setSeguidores)
+      .catch((e) => {
+        if (e.status === 401) alExpirarSesion?.()
+      })
   }, [alExpirarSesion])
 
   // al teclear: menos de 2 caracteres limpia al tiro; con 2+ se marca
@@ -359,22 +403,193 @@ function MisCompaneros({ alExpirarSesion }) {
     }
   }
 
+  async function guardarPerfil(e) {
+    e.preventDefault()
+    setGuardandoPerfil(true)
+    setPerfilFeedback('')
+    try {
+      const actualizado = await actualizarPerfil(datosPerfil)
+      setPerfil(actualizado)
+      localStorage.setItem('user', JSON.stringify(actualizado))
+      setPerfilFeedback('Perfil actualizado correctamente.')
+    } catch (error) {
+      if (error.status === 401) {
+        alExpirarSesion?.()
+      } else {
+        setPerfilFeedback(error.message)
+      }
+    } finally {
+      setGuardandoPerfil(false)
+    }
+  }
+
+  async function guardarPassword(e) {
+    e.preventDefault()
+    setPasswordFeedback('')
+    if (passwordNueva.length < 6) {
+      setPasswordFeedback('La nueva contraseña debe tener al menos 6 caracteres.')
+      return
+    }
+    if (passwordNueva !== passwordConfirmacion) {
+      setPasswordFeedback('La confirmación no coincide con la nueva contraseña.')
+      return
+    }
+    setCambiandoPassword(true)
+    try {
+      await cambiarPassword({
+        currentPassword: passwordActual,
+        newPassword: passwordNueva,
+      })
+      setPasswordActual('')
+      setPasswordNueva('')
+      setPasswordConfirmacion('')
+      setPasswordFeedback('Contraseña cambiada correctamente.')
+    } catch (error) {
+      if (error.status === 401) {
+        alExpirarSesion?.()
+      } else {
+        setPasswordFeedback(error.message)
+      }
+    } finally {
+      setCambiandoPassword(false)
+    }
+  }
+
   const hayBusqueda = busqueda.trim().length >= 2
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <header>
         <h1 className="text-3xl font-bold tracking-tight text-cft-carbon">
-          Mis compañeros
+          Mi perfil y compañeros
         </h1>
         <p className="mt-1 text-sm text-neutral-500">
-          {cargando
-            ? 'Cargando tus amigos…'
-            : amigos.length === 0
-              ? 'Busca a tus compañeros para empezar a seguirlos'
-              : `Sigues a ${amigos.length} ${amigos.length === 1 ? 'compañero' : 'compañeros'}`}
+          Gestiona tus datos, seguridad y red social
         </p>
       </header>
+
+      <section className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
+        <div className="rounded-3xl border border-neutral-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center gap-4">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cft-naranja to-cft-coral text-xl font-bold text-white">
+              {(perfil?.name?.[0] || 'U').toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-lg font-bold text-cft-carbon">
+                {cargandoPerfil ? 'Cargando perfil…' : `${perfil?.name || ''} ${perfil?.lastName || ''}`.trim()}
+              </p>
+              <p className="truncate text-sm text-neutral-500">{perfil?.email || ''}</p>
+            </div>
+          </div>
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <div className="rounded-2xl bg-cft-durazno/20 p-3 text-center">
+              <strong className="block text-xl text-cft-naranja">{amigos.length}</strong>
+              <span className="text-xs text-neutral-500">Siguiendo</span>
+            </div>
+            <div className="rounded-2xl bg-cft-durazno/20 p-3 text-center">
+              <strong className="block text-xl text-cft-naranja">
+                {seguidores.length || (perfil?.followers?.length ?? 0)}
+              </strong>
+              <span className="text-xs text-neutral-500">Seguidores</span>
+            </div>
+          </div>
+        </div>
+
+        <form onSubmit={guardarPassword} className="rounded-3xl border border-neutral-200 bg-white p-5 shadow-sm">
+          <h2 className="font-bold text-cft-carbon">Cambiar contraseña</h2>
+          <div className="mt-3 space-y-2">
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={passwordActual}
+              onChange={(e) => setPasswordActual(e.target.value)}
+              placeholder="Contraseña actual"
+              required
+              className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-cft-naranja"
+            />
+            <input
+              type="password"
+              autoComplete="new-password"
+              minLength={6}
+              value={passwordNueva}
+              onChange={(e) => setPasswordNueva(e.target.value)}
+              placeholder="Nueva contraseña (mín. 6)"
+              required
+              className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-cft-naranja"
+            />
+            <input
+              type="password"
+              autoComplete="new-password"
+              minLength={6}
+              value={passwordConfirmacion}
+              onChange={(e) => setPasswordConfirmacion(e.target.value)}
+              placeholder="Confirmar nueva contraseña"
+              required
+              className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-cft-naranja"
+            />
+            {passwordFeedback && (
+              <p className="text-xs text-neutral-600">{passwordFeedback}</p>
+            )}
+            <button
+              type="submit"
+              disabled={cambiandoPassword}
+              className="w-full rounded-full bg-cft-carbon px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {cambiandoPassword ? 'Guardando…' : 'Actualizar contraseña'}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <form onSubmit={guardarPerfil} className="rounded-3xl border border-neutral-200 bg-white p-5 shadow-sm">
+        <h2 className="font-bold text-cft-carbon">Datos personales</h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="text-sm text-neutral-600">
+            Nombre
+            <input
+              value={datosPerfil.name}
+              onChange={(e) => setDatosPerfil((a) => ({ ...a, name: e.target.value }))}
+              required
+              className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2 text-cft-carbon outline-none focus:border-cft-naranja"
+            />
+          </label>
+          <label className="text-sm text-neutral-600">
+            Apellido
+            <input
+              value={datosPerfil.lastName}
+              onChange={(e) => setDatosPerfil((a) => ({ ...a, lastName: e.target.value }))}
+              required
+              className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2 text-cft-carbon outline-none focus:border-cft-naranja"
+            />
+          </label>
+          <label className="text-sm text-neutral-600">
+            RUT
+            <input
+              value={datosPerfil.rut}
+              onChange={(e) => setDatosPerfil((a) => ({ ...a, rut: e.target.value }))}
+              required
+              className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2 text-cft-carbon outline-none focus:border-cft-naranja"
+            />
+          </label>
+          <label className="text-sm text-neutral-600">
+            Correo electrónico
+            <input
+              value={perfil?.email || ''}
+              disabled
+              title="El correo no puede editarse"
+              className="mt-1 w-full cursor-not-allowed rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2 text-neutral-500"
+            />
+          </label>
+        </div>
+        {perfilFeedback && <p className="mt-3 text-sm text-neutral-600">{perfilFeedback}</p>}
+        <button
+          type="submit"
+          disabled={guardandoPerfil}
+          className="mt-4 rounded-full bg-cft-naranja px-5 py-2 text-sm font-semibold text-white disabled:opacity-60"
+        >
+          {guardandoPerfil ? 'Guardando…' : 'Guardar datos'}
+        </button>
+      </form>
 
       {/* buscador estilo Facebook: pill con icono, debounce 300ms */}
       <div className="relative">
@@ -396,7 +611,7 @@ function MisCompaneros({ alExpirarSesion }) {
           type="search"
           value={busqueda}
           onChange={(e) => cambiarBusqueda(e.target.value)}
-          placeholder="Buscar compañeros por nombre o correo…"
+          placeholder="Buscar compañeros por nombre"
           aria-label="Buscar compañeros"
           className="w-full rounded-full border border-neutral-200 bg-white py-3 pr-11 pl-11 text-sm text-cft-carbon shadow-sm placeholder-neutral-400 transition-colors outline-none focus:border-cft-naranja focus:ring-2 focus:ring-cft-naranja/20"
         />
@@ -447,7 +662,7 @@ function MisCompaneros({ alExpirarSesion }) {
                 Nadie coincide con &quot;{busqueda.trim()}&quot;
               </p>
               <p className="mt-1 text-xs text-neutral-400">
-                Prueba con el nombre, apellido o correo de tu compañero
+                Prueba con el nombre o apellido de tu compañero
               </p>
             </div>
           ) : (
@@ -469,6 +684,39 @@ function MisCompaneros({ alExpirarSesion }) {
           )}
         </section>
       )}
+
+      {/* lista diferenciada de seguidores */}
+      <section className="space-y-3">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-400">
+          Seguidores{seguidores.length > 0 && ` · ${seguidores.length}`}
+        </p>
+        {seguidores.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-neutral-300 bg-white p-6 text-center text-sm text-neutral-500">
+            Aún no tienes seguidores
+          </div>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {seguidores.map((u, i) => (
+              <article
+                key={u.id}
+                className="flex items-center gap-3 rounded-2xl border border-neutral-200 bg-white p-4"
+              >
+                <div
+                  className={`flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br ${AVATAR_GRADIENTS[i % AVATAR_GRADIENTS.length]} text-xs font-bold text-white`}
+                >
+                  {iniciales(u)}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-cft-carbon">
+                    {nombreCompleto(u)}
+                  </p>
+                  <p className="text-xs text-neutral-400">Seguidor</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* mis amigos: usuarios que sigo */}
       <section className="space-y-3">

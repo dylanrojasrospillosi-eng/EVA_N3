@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL
+import { API_URL } from './api'
 
 // el canal de tiempo real cuelga de la misma base que la api rest:
 // http → ws y https → wss. el token va en la query porque el navegador
